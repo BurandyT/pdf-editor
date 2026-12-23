@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PDF editor</title>
-<meta name="claude:search" content="A PDF editor in the browser, similar to iLovePDF. Put a diagonal text or image watermark over a PDF and adjust its angle, size, opacity, colour and position; add or replace text, highlight, draw, cover and place images; reorder, rotate, delete, merge and split pages; then download it with the text locked like a scan so it cannot be selected. White workspace with a black bar and red controls.">
+<meta name="claude:search" content="An advanced PDF editor in the browser, an alternative to iLovePDF and Acrobat. Watermark at any angle, lock text like a scan, edit and find text, redact, crop, merge and split pages, edit metadata such as author, dates, time zone and location, set passwords, add page transitions, export video or images, and make a personal watermarked copy for each recipient. White workspace, black bar, red controls.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap">
 <style>
@@ -70,15 +70,23 @@ header .file{background:#fff;color:#111;border-color:#fff}header .file:hover{bac
     <button id="zout" aria-label="Zoom out">−</button><button id="zfit">Fit</button><button id="zin" aria-label="Zoom in">+</button>
   </div>
   <div id="msg" role="status" hidden></div>
+  <div id="film" hidden><canvas></canvas><button id="film-x">Stop</button></div>
 </main>
 
 <style>
 #panel{grid-area:panel;border-left:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr) auto}
-.tabs{display:grid;grid-template-columns:1.3fr 1fr 1fr}.tabs button{border-radius:0;border-width:0 0 1px;padding:0 6px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.tabs button{border-radius:0;border-width:0 0 1px;padding:0 4px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.three button{padding:0 3px;font-size:14px}
+.pane>*{flex:none}
+.pane hr{width:100%;border:0;border-top:1px solid var(--line);margin:4px 0}.pane h2{font-size:16px;font-weight:800;margin:0}
+.pane ul{margin:0;padding-left:18px;font-size:14px}
+textarea.box{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:8px 10px;font-size:16px;font-weight:400;width:100%;min-height:88px;resize:vertical}
+dialog{border:0;border-radius:8px;padding:20px;width:min(360px,90vw);background:var(--bg);color:var(--ink)}dialog::backdrop{background:#000a}dialog form{display:grid;gap:12px}
+#film{position:absolute;inset:0;background:#0b0b0b;z-index:4;display:grid;grid-template-rows:minmax(0,1fr) auto;place-items:center;padding:16px;gap:10px}#film canvas{max-width:100%;max-height:100%;min-height:0}
 .pane{overflow:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
 .pane label:not(.file),.fld{display:grid;gap:4px;font-size:14px;font-weight:600}
 .pane label output{float:right;font-weight:400;color:var(--mute)}
-input[type=text],select{height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 10px;font-size:16px;font-weight:400;width:100%}
+input[type=text],input[type=password],input[type=datetime-local],select{height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 10px;font-size:16px;font-weight:400;width:100%}
 input[type=range]{width:100%;height:28px;accent-color:var(--red);margin:0}
 input[type=color]{width:100%;height:44px;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
 label.chk{display:flex!important;align-items:center;gap:10px;min-height:32px;font-size:15px!important}
@@ -96,7 +104,7 @@ footer{border-top:1px solid var(--line);padding:12px 16px;display:grid;gap:8px;f
 </style>
 <aside id="panel">
   <div class="tabs" role="tablist">
-    <button role="tab" id="t-wm" aria-selected="true">Watermark</button><button role="tab" id="t-edit" aria-selected="false">Edit</button><button role="tab" id="t-pages" aria-selected="false">Pages</button>
+    <button role="tab" id="t-wm" aria-selected="true">Watermark</button><button role="tab" id="t-edit" aria-selected="false">Edit</button><button role="tab" id="t-pages" aria-selected="false">Pages</button><button role="tab" id="t-info" aria-selected="false">Details</button><button role="tab" id="t-anim" aria-selected="false">Animate</button><button role="tab" id="t-safe" aria-selected="false">Protect</button>
   </div>
 
   <div>
@@ -116,14 +124,20 @@ footer{border-top:1px solid var(--line);padding:12px 16px;display:grid;gap:8px;f
     <label>Pages<input type="text" id="w-range" placeholder="All pages, or 1-3, 5" autocomplete="off"></label>
     <p class="note err" id="w-err" hidden>Use page numbers such as 1-3, 5.</p>
     <button id="w-centre">Centre it</button>
-    <p class="note">Drag the watermark on the page to move it.</p>
+    <p class="note">Drag the watermark on the page to move it. The wording can include {name}, {date}, {page} and {file}.</p>
   </section>
 
   <section class="pane" id="p-edit" style="height:100%" hidden>
-    <div class="two" id="tools"></div>
+    <div class="three" id="tools"></div>
     <p class="note" id="hint"></p>
     <div id="props" class="fld" style="gap:14px"></div>
     <div class="two" id="selbtns"><button id="i-dup">Duplicate</button><button id="i-del">Delete</button></div>
+    <hr><h2>Find on every page</h2>
+    <input type="text" id="f-q" placeholder="Word or phrase" autocomplete="off" aria-label="Find">
+    <div class="three" id="f-pre"><button data-p="email">Emails</button><button data-p="phone">Phones</button><button data-p="num">Long numbers</button></div>
+    <p class="note" id="f-n"></p>
+    <div class="two"><button id="f-hl">Highlight all</button><button id="f-red">Black out all</button></div>
+    <div class="two"><input type="text" id="f-to" placeholder="Replace with" autocomplete="off" aria-label="Replace with"><button id="f-rep">Replace all</button></div>
   </section>
 
   <section class="pane" id="p-pages" style="height:100%" hidden>
@@ -133,20 +147,78 @@ footer{border-top:1px solid var(--line);padding:12px 16px;display:grid;gap:8px;f
       <div class="two"><label class="file">PDF or image<input type="file" id="g-add" multiple accept="application/pdf,.pdf,image/png,image/jpeg,image/webp"></label><button id="g-blank">Blank page</button></div></div>
     <button id="g-all">Rotate every page right</button>
     <div class="fld"><label>Split: keep only these pages<input type="text" id="g-range" placeholder="1-3, 5" autocomplete="off"></label><button id="g-keep">Keep these, remove the rest</button></div>
-    <p class="note">You can also drag the page previews into a new order. Undo brings anything back.</p>
+    <hr><h2>Crop</h2>
+    <button id="g-crop" aria-pressed="false">Crop by dragging on the page</button>
+    <label class="chk"><input type="checkbox" id="g-cropall">Crop every page the same way</label>
+    <hr><h2>Page numbers and footers</h2>
+    <label class="chk"><input type="checkbox" id="h-on">Show on pages</label>
+    <label>Wording<input type="text" id="h-text" autocomplete="off"></label>
+    <div class="two"><label>Position<select id="h-pos"><option value="bl">Bottom left</option><option value="bc">Bottom centre</option><option value="br">Bottom right</option><option value="tl">Top left</option><option value="tc">Top centre</option><option value="tr">Top right</option></select></label><label>Colour<input type="color" id="h-color"></label></div>
+    <label><span>Size<output id="o-hs"></output></span><input type="range" id="h-size" min="6" max="24"></label>
+    <label class="chk"><input type="checkbox" id="h-skip">Skip the first page</label>
+    <p class="note">Use {page}, {total}, {date} and {file}.</p>
+    <hr><p class="note">You can also drag the page previews into a new order. Undo brings anything back.</p>
+  </section>
+
+  <section class="pane" id="p-info" style="height:100%" hidden>
+    <label>Title<input type="text" id="m-title" autocomplete="off"></label>
+    <div class="two"><label>Author<input type="text" id="m-author" autocomplete="off"></label><label>Subject<input type="text" id="m-subject" autocomplete="off"></label></div>
+    <label>Keywords<input type="text" id="m-keywords" placeholder="Separate with commas" autocomplete="off"></label>
+    <div class="two"><label>Made with<input type="text" id="m-creator" autocomplete="off"></label><label>PDF producer<input type="text" id="m-producer" autocomplete="off"></label></div>
+    <hr><h2>Time</h2>
+    <label>Created<input type="datetime-local" step="1" id="m-created"></label>
+    <label>Time zone<select id="m-ctz"><option value="-12:00">-12:00</option><option value="-11:00">-11:00</option><option value="-10:00">-10:00</option><option value="-09:00">-09:00</option><option value="-08:00">-08:00 Los Angeles</option><option value="-07:00">-07:00</option><option value="-06:00">-06:00</option><option value="-05:00">-05:00 New York</option><option value="-04:00">-04:00</option><option value="-03:30">-03:30</option><option value="-03:00">-03:00</option><option value="-02:00">-02:00</option><option value="-01:00">-01:00</option><option value="+00:00">+00:00 London, UTC</option><option value="+01:00">+01:00 Paris</option><option value="+02:00">+02:00</option><option value="+03:00">+03:00 Riyadh</option><option value="+04:00">+04:00 Dubai</option><option value="+05:00">+05:00</option><option value="+05:30">+05:30 Mumbai</option><option value="+05:45">+05:45</option><option value="+06:00">+06:00</option><option value="+06:30">+06:30</option><option value="+07:00">+07:00 Jakarta, Pontianak</option><option value="+08:00">+08:00 Singapore, Bali</option><option value="+09:00">+09:00 Tokyo, Jayapura</option><option value="+09:30">+09:30</option><option value="+10:00">+10:00 Sydney</option><option value="+11:00">+11:00</option><option value="+12:00">+12:00</option><option value="+13:00">+13:00</option><option value="+14:00">+14:00</option></select></label>
+    <label class="chk"><input type="checkbox" id="m-now">Modified: use the moment I download</label>
+    <div id="m-modbox" class="fld" style="gap:10px"><label>Modified<input type="datetime-local" step="1" id="m-modified"></label><label>Time zone<select id="m-mtz"><option value="-12:00">-12:00</option><option value="-11:00">-11:00</option><option value="-10:00">-10:00</option><option value="-09:00">-09:00</option><option value="-08:00">-08:00 Los Angeles</option><option value="-07:00">-07:00</option><option value="-06:00">-06:00</option><option value="-05:00">-05:00 New York</option><option value="-04:00">-04:00</option><option value="-03:30">-03:30</option><option value="-03:00">-03:00</option><option value="-02:00">-02:00</option><option value="-01:00">-01:00</option><option value="+00:00">+00:00 London, UTC</option><option value="+01:00">+01:00 Paris</option><option value="+02:00">+02:00</option><option value="+03:00">+03:00 Riyadh</option><option value="+04:00">+04:00 Dubai</option><option value="+05:00">+05:00</option><option value="+05:30">+05:30 Mumbai</option><option value="+05:45">+05:45</option><option value="+06:00">+06:00</option><option value="+06:30">+06:30</option><option value="+07:00">+07:00 Jakarta, Pontianak</option><option value="+08:00">+08:00 Singapore, Bali</option><option value="+09:00">+09:00 Tokyo, Jayapura</option><option value="+09:30">+09:30</option><option value="+10:00">+10:00 Sydney</option><option value="+11:00">+11:00</option><option value="+12:00">+12:00</option><option value="+13:00">+13:00</option><option value="+14:00">+14:00</option></select></label></div>
+    <p class="note">This changes the dates inside the PDF only. File, email and signing records keep their own.</p>
+    <hr><h2>Place</h2>
+    <label>Location<input type="text" id="m-place" placeholder="City, building or venue" autocomplete="off"></label>
+    <div class="two"><label>Latitude<input type="text" id="m-lat" inputmode="decimal" placeholder="-6.1754" autocomplete="off"></label><label>Longitude<input type="text" id="m-lon" inputmode="decimal" placeholder="106.8272" autocomplete="off"></label></div>
+    <hr><label>Your own fields<textarea class="box" id="m-custom" placeholder="Version: 2&#10;Status: Approved"></textarea></label>
+    <hr><h2>Hidden in this file</h2><ul id="m-found"></ul>
+    <label class="chk"><input type="checkbox" id="m-strip">Remove all details and hidden data</label>
+  </section>
+
+  <section class="pane" id="p-anim" style="height:100%" hidden>
+    <label>Page transition<select id="a-fx"><option value="">None</option><option>Fade</option><option>Dissolve</option><option>Push</option><option>Cover</option><option>Wipe</option><option>Split</option><option>Blinds</option><option>Box</option><option>Glitter</option></select></label>
+    <label><span>Transition length<output id="o-dur"></output></span><input type="range" id="a-dur" min="0.2" max="3" step="0.1"></label>
+    <label><span>Turn the page after<output id="o-auto"></output></span><input type="range" id="a-auto" min="0" max="20"></label>
+    <label class="chk"><input type="checkbox" id="a-full">Open full screen</label>
+    <p class="note">In a PDF these play only in full-screen mode, in Acrobat and a few other readers. Browsers and phones ignore them.</p>
+    <label class="chk"><input type="checkbox" id="a-build">Reveal my edits one at a time</label>
+    <p class="note">Adds a page for each step, so it works in every reader.</p>
+    <hr><label>Watermark in video<select id="a-wm"><option value="still">Still</option><option value="drift">Drifts side to side</option><option value="pulse">Fades in and out</option><option value="spin">Slowly turns</option></select></label>
+    <div class="two"><button id="a-play">Play preview</button><button id="a-rec">Download video</button></div>
+    <p class="note">The video plays anywhere and includes every effect here.</p>
+  </section>
+
+  <section class="pane" id="p-safe" style="height:100%" hidden>
+    <h2>Password</h2>
+    <label>Password to open<input type="password" id="s-user" autocomplete="new-password"></label>
+    <label class="chk"><input type="checkbox" id="s-copy">Block copying</label>
+    <label class="chk"><input type="checkbox" id="s-print">Block printing</label>
+    <label class="chk"><input type="checkbox" id="s-edit">Block changes</label>
+    <label>Password to change these rules<input type="password" id="s-own" autocomplete="new-password"></label>
+    <p class="note">Uses AES-256. A lost password can't be recovered. Block rules rely on the reader respecting them; the password to open doesn't.</p>
+    <hr><h2>A personal copy for each person</h2>
+    <textarea class="box" id="s-names" placeholder="One name per line" aria-label="Names, one per line"></textarea>
+    <p class="note">Each copy carries that person's name in the watermark and details, so a leaked copy shows whose it was. You get one zip.</p>
+    <button id="s-batch">Download personal copies</button>
   </section>
   </div>
 
   <footer>
-    <input type="text" id="out" autocomplete="off" aria-label="File name">
+    <div class="two" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)"><input type="text" id="out" autocomplete="off" aria-label="File name"><select id="fmt" aria-label="Format"><option value="pdf">PDF</option><option value="png">PNG</option><option value="jpg">JPG</option><option value="txt">Text</option></select></div>
     <label class="chk" style="font-weight:600"><input type="checkbox" id="flat" checked>Lock text, like a scan</label>
     <div id="flatbox"><p class="note">Pages become pictures. Text can't be selected.</p>
     <div class="two" style="align-items:end;margin-top:8px"><label>Quality<select id="f-dpi"><option value="100">Small file</option><option value="150">Standard</option><option value="200" selected>Sharp</option><option value="300">Print</option></select></label><label class="chk"><input type="checkbox" id="f-grey">Black and white</label></div></div>
-    <button class="main" id="save">Download PDF</button>
+    <button class="main" id="save">Download</button>
   </footer>
 </aside>
+<dialog id="pw"><form method="dialog"><b id="pw-t"></b><input type="password" id="pw-i" aria-label="PDF password" autocomplete="off"><div class="two"><button value="">Cancel</button><button class="main" value="ok">Open</button></div></form></dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 {
@@ -157,14 +229,17 @@ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/p
 /* ---------- state ----------
    S is what undo tracks. Files and images live outside it and are referred to by id.
    Item positions are points from the top left of the page as the file shows it, before any rotation made here. */
-let S={pages:[],wm:{on:true,kind:'text',text:'DRAFT',font:'sans',color:'#c8101e',ang:'up',size:62,op:25,tile:false,gap:70,x:.5,y:.5,range:'',img:null}};
+function blankMeta(){return{title:'',author:'',subject:'',keywords:'',creator:'',producer:'',created:'',ctz:'+07:00',modified:'',mtz:'+07:00',now:true,place:'',lat:'',lon:'',custom:'',strip:false}}
+let S={pages:[],wm:{on:true,kind:'text',text:'DRAFT',font:'sans',color:'#c8101e',ang:'up',size:62,op:25,tile:false,gap:70,x:.5,y:.5,range:'',img:null},
+ meta:blankMeta(),foot:{on:false,text:'{page} of {total}',pos:'bc',size:10,color:'#444444',skip:false},anim:{fx:'',dur:.8,auto:0,full:false,build:false,wm:'still'}};
+let who='';
 const files={}, images={};
 let cur=0, tab='wm', tool='select', sel=null, zoom=1, hist=[], at=-1, sample=true, editing=null;
 const FONT={
  sans:{css:'Helvetica,Arial,"Liberation Sans",sans-serif',n:'Helvetica',b:'HelveticaBold',base:.9465},
  serif:{css:'"Times New Roman",Times,"Liberation Serif",serif',n:'TimesRoman',b:'TimesRomanBold',base:.9375},
  mono:{css:'"Courier New",Courier,"Liberation Mono",monospace',n:'Courier',b:'CourierBold',base:.8665}};
-const D={text:{font:'sans',size:16,color:'#141414',bold:false},hl:{color:'#ffe100',op:60},pen:{color:'#c8101e',sw:3},rect:{color:'#c8101e',sw:2},cover:{color:'#ffffff'}};
+const D={text:{font:'sans',size:16,color:'#141414',bold:false},hl:{color:'#ffe100',op:60},pen:{color:'#c8101e',sw:3},rect:{color:'#c8101e',sw:2},cover:{color:'#ffffff'},oval:{color:'#c8101e',sw:2},arrow:{color:'#c8101e',sw:3},ul:{color:'#c8101e',sw:2},st:{color:'#c8101e',sw:2},link:{url:''}};
 const page=()=>S.pages[cur];
 let msgT;
 function say(t,stay){$('msg').textContent=t;$('msg').hidden=!t;clearTimeout(msgT);if(t&&!stay)msgT=setTimeout(()=>$('msg').hidden=true,5000)}
@@ -196,16 +271,19 @@ function fitText(i){const l=i.text.split('\n');i.w=Math.max(6,...l.map(s=>tw(s,i
 /* ---------- watermark layout, shared by the preview and the file ---------- */
 function range(str,n){if(!str.trim())return null;const o=new Set;for(const t of str.split(',')){if(!t.trim())continue;const m=t.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);if(!m)return false;const a=+m[1],b=+(m[2]||a);if(a<1||b<a)return false;for(let i=a;i<=Math.min(b,n);i++)o.add(i)}return o}
 const angle=f=>{const d=Math.atan2(f.h,f.w)*180/Math.PI,a=S.wm.ang;return a==='up'?d:a==='down'?-d:+a};
+const tok=(t,no)=>t.replace(/\{(name|date|page|total|file)\}/g,(m,k)=>({name:who||$('s-names').value.split('\n')[0].trim()||'Name',date:new Date().toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}),page:no,total:S.pages.length,file:$('out').value})[k]);
+const wmWords=no=>tok(who&&!S.wm.text.includes('{name}')?S.wm.text+' '+who:S.wm.text,no);
+function footer(p,no){const h=S.foot;if(!h.on||!h.text.trim()||(h.skip&&no===1))return null;const f=fin(p),t=tok(h.text,no),w=tw(t,'sans',false,h.size),m=32;return{t,x:h.pos[1]==='l'?m:h.pos[1]==='r'?f.w-m-w:(f.w-w)/2,y:h.pos[0]==='b'?f.h-m+h.size*.3:m+h.size*.4}}
 function stamps(p,no){
- const w=S.wm,f=fin(p),r=range(w.range,S.pages.length);
- if(!w.on||(r&&!r.has(no))||(w.kind==='text'?!w.text.trim():!images[w.img]))return null;
+ const w=S.wm,text=wmWords(no),f=fin(p),r=range(w.range,S.pages.length);
+ if(!w.on||(r&&!r.has(no))||(w.kind==='text'?!text.trim():!images[w.img]))return null;
  const a=angle(f),diag=Math.hypot(f.w,f.h);let W=diag*w.size/100,H,fs=0;
- if(w.kind==='text'){const em=tw(w.text,w.font,true,1);fs=W/Math.max(em,3);W=em*fs;H=fs}else{const g=images[w.img];H=W*g.h/g.w}
+ if(w.kind==='text'){const em=tw(text,w.font,true,1);fs=W/Math.max(em,3);W=em*fs;H=fs}else{const g=images[w.img];H=W*g.h/g.w}
  const cx=w.x*f.w,cy=w.y*f.h,at=[];
  if(!w.tile)at.push([cx,cy]);else{
   const sx=W+w.gap,sy=H+w.gap,n=Math.ceil(diag/sx)+1,m=Math.ceil(diag/sy)+1,R=Math.hypot(W,H)/2;
   for(let j=-m;j<=m;j++)for(let i=-n;i<=n;i++){const[x,y]=spin((i+(j&1?.5:0))*sx,j*sy,-a);if(cx+x>-R&&cy+y>-R&&cx+x<f.w+R&&cy+y<f.h+R)at.push([cx+x,cy+y])}}
- return{a,W,H,fs,at}}
+ return{a,W,H,fs,at,text}}
 
 /* ---------- drawing the overlay ---------- */
 const g=(i,s)=>`<g transform="translate(${i.x} ${i.y}) rotate(${i.r})">${s}</g>`;
@@ -214,37 +292,44 @@ function itemSvg(i){
  if(i.k==='hl')return g(i,`<rect width="${i.w}" height="${i.h}" fill="${i.color}" opacity="${i.op/100}"/>`);
  if(i.k==='cover')return g(i,`<rect width="${i.w}" height="${i.h}" fill="${i.color}"/>`);
  if(i.k==='rect')return g(i,`<rect width="${i.w}" height="${i.h}" fill="none" stroke="${i.color}" stroke-width="${i.sw}"/>`);
+ if(i.k==='oval')return g(i,`<ellipse cx="${i.w/2}" cy="${i.h/2}" rx="${i.w/2}" ry="${i.h/2}" fill="none" stroke="${i.color}" stroke-width="${i.sw}"/>`);
+ if(i.k==='ul'||i.k==='st')return g(i,`<rect y="${lineY(i)}" width="${i.w}" height="${i.sw}" fill="${i.color}"/>`);
+ if(i.k==='link')return g(i,`<rect width="${i.w}" height="${i.h}" fill="#0a5bd3" fill-opacity=".1" stroke="#0a5bd3" stroke-dasharray="4 3"/>`);
  if(i.k==='pen')return g(i,`<path d="${penPath(i)}" fill="none" stroke="${i.color}" stroke-width="${i.sw}" stroke-linecap="round" stroke-linejoin="round"/>`);
  if(i.k==='img')return g(i,`<image href="${images[i.img].url}" width="${i.w}" height="${i.h}" preserveAspectRatio="none"/>`);
  return''}
+const lineY=i=>i.k==='ul'?i.h-i.sw*.5:i.h*.55-i.sw/2;
 const penPath=i=>i.pts.map(([x,y],n)=>(n?'L':'M')+(x*i.w).toFixed(2)+' '+(y*i.h).toFixed(2)).join(' ')+(i.pts.length<2?' l0.01 0':'');
 function wmSvg(p,no){const s=stamps(p,no),w=S.wm;if(!s)return'';
- return`<g opacity="${w.op/100}">`+s.at.map(([x,y])=>`<g transform="translate(${x} ${y}) rotate(${-s.a})">`+(w.kind==='text'?`<text x="${-s.W/2}" y="${.36*s.fs}" textLength="${s.W}" lengthAdjust="spacingAndGlyphs" font-family='${FONT[w.font].css}' font-weight="700" font-size="${s.fs}" fill="${w.color}">${esc(w.text)}</text>`:`<image href="${images[w.img].url}" x="${-s.W/2}" y="${-s.H/2}" width="${s.W}" height="${s.H}"/>`)+'</g>').join('')+'</g>'}
+ return`<g opacity="${w.op/100}">`+s.at.map(([x,y])=>`<g transform="translate(${x} ${y}) rotate(${-s.a})">`+(w.kind==='text'?`<text x="${-s.W/2}" y="${.36*s.fs}" textLength="${s.W}" lengthAdjust="spacingAndGlyphs" font-family='${FONT[w.font].css}' font-weight="700" font-size="${s.fs}" fill="${w.color}">${esc(s.text)}</text>`:`<image href="${images[w.img].url}" x="${-s.W/2}" y="${-s.H/2}" width="${s.W}" height="${s.H}"/>`)+'</g>').join('')+'</g>'}
 function overlay(box,p,no,main){
  const f=fin(p),t=rotSvg(p),wrap=s=>t?`<g transform="${t}">${s}</g>`:s;
  for(const c of['hl','top']){let v=box.querySelector('svg.'+c);if(!v){v=document.createElementNS('http://www.w3.org/2000/svg','svg');v.setAttribute('class',c);box.append(v)}
   v.setAttribute('viewBox',`0 0 ${f.w} ${f.h}`);
   let h=wrap(p.items.filter(i=>(i.k==='hl')===(c==='hl')).map(itemSvg).join(''));
-  if(c==='top'){h+=wmSvg(p,no);const i=main&&tab==='edit'&&p.items.find(i=>i.id===sel);
+  if(c==='top'){h+=wmSvg(p,no);const ft=footer(p,no);if(ft)h+=`<text x="${ft.x}" y="${ft.y}" font-family='${FONT.sans.css}' font-size="${S.foot.size}" fill="${S.foot.color}">${esc(ft.t)}</text>`;const i=main&&tab==='edit'&&p.items.find(i=>i.id===sel);
    if(i&&editing!==i.id){const u=1/scale();h+=wrap(g(i,`<rect x="${-3*u}" y="${-3*u}" width="${i.w+6*u}" height="${i.h+6*u}" fill="none" stroke="#c8101e" stroke-width="${1.5*u}" stroke-dasharray="${5*u}"/><circle cx="${i.w+3*u}" cy="${i.h+3*u}" r="${7*u}" fill="#c8101e" stroke="#fff" stroke-width="${2*u}"/>`))}
    if(main&&ghost)h+=ghost}
   v.innerHTML=h}}
 
 /* ---------- page pictures ---------- */
 const pics=new Map;
-async function picture(p,s){const pg=await files[p.src].js.getPage(p.idx+1),vp=pg.getViewport({scale:s,rotation:mod(p.R+p.rot)});const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c}
+/* crop is a smaller view of the same page, so the picture is shifted to that corner */
+function port(pg,p,s,rotation){const a=pg.getViewport({scale:s,rotation}),[x0,y0,x1,y1]=p.view,q=a.convertToViewportPoint(x0,y0),u=a.convertToViewportPoint(x1,y1);return pg.getViewport({scale:s,rotation,offsetX:-Math.min(q[0],u[0]),offsetY:-Math.min(q[1],u[1])})}
+const pkey=p=>p.src+p.idx+'/'+p.view.map(v=>Math.round(v))+'/'+p.rot;
+async function picture(p,s){const pg=await files[p.src].js.getPage(p.idx+1),vp=port(pg,p,s,mod(p.R+p.rot)),f=fin(p);const c=document.createElement('canvas');c.width=Math.round(f.w*s);c.height=Math.round(f.h*s);await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c}
 let run=0, ghost='';
 function fit(){const f=fin(page()),b=$('stage'),pad=innerWidth>1000?48:28;return Math.max(.1,Math.min((b.clientWidth-pad)/f.w,(b.clientHeight-pad)/f.h))}
 const scale=()=>fit()*zoom;
 async function stage(){
  const p=page(),me=++run,f=fin(p),k=scale(),box=$('sheet');box.style.width=f.w*k+'px';box.style.height=f.h*k+'px';
  overlay(box,p,cur+1,true);$('pos').textContent=`Page ${cur+1} of ${S.pages.length}`;$('prev').disabled=!cur;$('next').disabled=cur>=S.pages.length-1;
- const s=Math.min(k*(devicePixelRatio||1),4000/Math.max(f.w,f.h)),key=p.src+p.idx+'/'+p.rot+'/'+s.toFixed(3);
+ const s=Math.min(k*(devicePixelRatio||1),4000/Math.max(f.w,f.h)),key=pkey(p)+'/'+s.toFixed(3);
  if(box.dataset.key===key)return;
  const c=await picture(p,s);if(me!==run)return;box.dataset.key=key;box.querySelector('canvas')?.remove();box.prepend(c)}
 const seen=new Set, io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){seen.add(e.target);thumb(e.target)}else seen.delete(e.target)}},{root:$('thumbs'),rootMargin:'200px'});
 async function thumb(b){const n=[...$('thumbs').children].indexOf(b),p=S.pages[n];if(!p)return;const box=b.firstChild;overlay(box,p,n+1);
- const key=p.src+p.idx+'/'+p.rot;if(box.dataset.key===key)return;box.dataset.key=key;
+ const key=pkey(p);if(box.dataset.key===key)return;box.dataset.key=key;
  if(!pics.has(key))pics.set(key,picture(p,220/Math.max(fin(p).w,fin(p).h)));
  const src=await pics.get(key),c=document.createElement('canvas');c.width=src.width;c.height=src.height;c.getContext('2d').drawImage(src,0,0);if(box.dataset.key!==key)return;box.querySelector('canvas')?.remove();box.prepend(c)}
 let drag=-1;
@@ -259,12 +344,14 @@ function mark(){[...$('thumbs').children].forEach((b,n)=>b.setAttribute('aria-cu
 function pick(n){endEdit();cur=Math.max(0,Math.min(n,S.pages.length-1));sel=null;mark();$('thumbs').children[cur]?.scrollIntoView({block:'nearest',inline:'nearest'});stage();props()}
 let q=0;
 function paint(){if(q)return;q=requestAnimationFrame(()=>{q=0;overlay($('sheet'),page(),cur+1,true);const t=[...$('thumbs').children];for(const b of seen){const n=t.indexOf(b);if(S.pages[n])overlay(b.firstChild,S.pages[n],n+1)}})}
-function all(){thumbs();stage();wmForm();props()}
+function all(){thumbs();stage();wmForm();props();forms()}
 
 /* ---------- opening files ---------- */
-async function addFile(bytes,name){
- let doc;try{doc=await L.PDFDocument.load(bytes)}catch(e){throw Error(/encrypt/i.test(e.message)?`${name} is locked. Remove its password or restrictions first, then open it again.`:`${name} could not be read as a PDF.`)}
- const js=await pdfjsLib.getDocument({data:bytes.slice(),isEvalSupported:false}).promise,id=uid();files[id]={bytes,js,n:js.numPages};const out=[];
+const askPw=t=>new Promise(ok=>{const d=$('pw');$('pw-t').textContent=t;$('pw-i').value='';d.returnValue='';d.onclose=()=>ok(d.returnValue==='ok'?$('pw-i').value:'');d.showModal()});
+async function addFile(bytes,name){let info;
+ try{await L.PDFDocument.load(bytes)}catch(e){if(!/encrypt|password/i.test(e.message))throw Error(`${name} could not be read as a PDF.`);
+  for(let t=`${name} is locked. Type its password.`;;t='That password did not work. Try again.'){const password=await askPw(t);if(!password)throw Error(`${name} was not opened.`);try{const d=await L.PDFDocument.load(bytes,{password,updateMetadata:false});/* remove the leftover encryption entry, or the copy still counts as locked */for(const[ref,o]of d.context.enumerateIndirectObjects())if(o.get?.(L.PDFName.of('Filter'))===L.PDFName.of('Standard'))d.context.delete(ref);info=await(await pdfjsLib.getDocument({data:bytes.slice(),password,isEvalSupported:false}).promise).getMetadata();bytes=await d.save();await L.PDFDocument.load(bytes);break}catch(x){console.warn(x.message)}}}
+ const js=await pdfjsLib.getDocument({data:bytes.slice(),isEvalSupported:false}).promise,id=uid();files[id]={bytes,js,n:js.numPages,name,info};const out=[];
  for(let i=0;i<js.numPages;i++){const pg=await js.getPage(i+1),v=pg.view;const R=mod(pg.rotate),w=v[2]-v[0],h=v[3]-v[1];out.push({id:uid(),src:id,idx:i,R,view:v,w:R%180?h:w,h:R%180?w:h,rot:0,items:[]})}
  return out}
 async function imgData(file){const url=await new Promise((ok,no)=>{const r=new FileReader;r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});
@@ -276,7 +363,7 @@ async function toPages(file){
  if(/^image\//.test(file.type)){const m=images[await imgData(file)];return made(async d=>{const e=await d.embedPng(m.url),k=Math.min(1,842/Math.max(m.w,m.h));d.addPage([m.w*k,m.h*k]).drawImage(e,{x:0,y:0,width:m.w*k,height:m.h*k})})}
  return addFile(new Uint8Array(await file.arrayBuffer()),file.name)}
 async function busy(t,fn){say(t,true);try{await fn();if($('msg').textContent===t)say('')}catch(e){console.error(e);say(e.message||'Something went wrong. Try again.')}}
-const openFile=f=>busy(`Opening ${f.name}…`,async()=>{endEdit();const p=await toPages(f);S.pages=p;S.wm.range='';cur=0;sel=null;zoom=1;if(sample){hist=[];at=-1;sample=false}$('fname').textContent=f.name;$('out').value=f.name.replace(/\.[^.]+$/,'')+'-edited';commit();all()});
+const openFile=f=>busy(`Opening ${f.name}…`,async()=>{endEdit();const p=await toPages(f);S.pages=p;S.wm.range='';S.meta=await readMeta(p[0].src);cur=0;sel=null;zoom=1;if(sample){hist=[];at=-1;sample=false}$('fname').textContent=f.name;$('out').value=f.name.replace(/\.[^.]+$/,'')+'-edited';commit();all()});
 $('open').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openFile(f)};
 const desk=$('desk');desk.ondragover=e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();desk.classList.add('drop')}};desk.ondragleave=e=>{if(!desk.contains(e.relatedTarget))desk.classList.remove('drop')};
 desk.ondrop=e=>{e.preventDefault();desk.classList.remove('drop');const f=e.dataTransfer.files[0];if(f)openFile(f)};
@@ -311,7 +398,7 @@ $('w-centre').onclick=()=>setW({x:.5,y:.5},1);
 $('w-file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)busy('Reading image…',async()=>setW({img:await imgData(f),kind:'img',on:true},1))};
 
 /* ---------- edit tools ---------- */
-const TOOLS=[['select','Select','Click something you added to move, resize or change it.'],['text','Add text','Click the page where the text should start.'],['replace','Replace text','Click a line of existing text to retype it. The old wording is covered, not deleted: keep Lock text on if it must be gone.'],['hl','Highlight','Drag across text. The highlight snaps to the lines you cross.'],['pen','Draw','Draw freehand, for a signature or a mark.'],['rect','Box','Drag to draw an outline.'],['cover','Cover','Drag over what you want hidden. The text underneath stays in the file unless Lock text is on when you download.'],['img','Add image','']];
+const TOOLS=[['select','Select','Click something you added to move, resize or change it.'],['text','Add text','Click the page where the text should start.'],['replace','Replace text','Click a line of existing text to retype it. The old wording is covered, not deleted: keep Lock text on if it must be gone.'],['hl','Highlight','Drag across text. It snaps to the lines you cross.'],['ul','Underline','Drag across text. It snaps to the lines you cross.'],['st','Strike out','Drag across text. It snaps to the lines you cross.'],['pen','Draw','Draw freehand, for a signature or a mark.'],['arrow','Arrow','Drag from the tail to the point.'],['rect','Box','Drag to draw an outline.'],['oval','Circle','Drag to draw an outline.'],['cover','Cover','Drag over what you want hidden. The text underneath stays in the file unless Lock text is on when you download.'],['link','Link','Drag over the area that should open a web address.'],['img','Image','']];
 $('tools').innerHTML=TOOLS.map(t=>`<button data-t="${t[0]}">${t[1]}</button>`).join('');
 const imgPick=Object.assign(document.createElement('input'),{type:'file',accept:'image/png,image/jpeg,image/webp'});
 imgPick.onchange=()=>{const f=imgPick.files[0];imgPick.value='';if(f)busy('Reading image…',async()=>{const id=await imgData(f),m=images[id],p=page(),F=fin(p),w=Math.min(F.w*.4,m.w),h=w*m.h/m.w;addItem({k:'img',img:id,w,h},(F.w-w)/2,(F.h-h)/2);setTool('select',true);commit()})};
@@ -323,9 +410,10 @@ function props(){
  $('hint').textContent=i?(i.k==='text'?'Drag to move. Click again to edit the wording. The red dot resizes.':'Drag to move. The red dot resizes.'):TOOLS.find(t=>t[0]===tool)[2];$('selbtns').hidden=!i;
  const sl=(id,n,a,b,u)=>`<label><span>${n}<output>${Math.round(o[id])}${u}</output></span><input type="range" id="e-${id}" min="${a}" max="${b}" value="${o[id]}"></label>`;let h='';
  if(o&&k!=='img'){if(k==='text')h+=`<div class="two"><label>Font<select id="e-font">${[['sans','Helvetica'],['serif','Times'],['mono','Courier']].map(f=>`<option value="${f[0]}"${o.font===f[0]?' selected':''}>${f[1]}</option>`).join('')}</select></label><label>Colour<input type="color" id="e-color" value="${o.color}"></label></div><label class="chk"><input type="checkbox" id="e-bold"${o.bold?' checked':''}>Bold</label>`+sl('size','Size',6,96,' pt');
+  else if(k==='link')h+=i?`<label>Web address<input type="text" id="e-url" value="${esc(o.url)}" placeholder="https://"></label>`:'';
   else h+=`<label>Colour<input type="color" id="e-color" value="${o.color}"></label>`;
-  if(k==='hl')h+=sl('op','Strength',10,100,'%');if(k==='pen'||k==='rect')h+=sl('sw','Thickness',1,20,' pt')}
- $('props').innerHTML=h;desk.style.cursor='';$('sheet').style.cursor=tab==='wm'?'move':tab==='edit'?(tool==='select'?'default':tool==='text'||tool==='replace'?'text':'crosshair'):'default'}
+  if(k==='hl')h+=sl('op','Strength',10,100,'%');if(o.sw)h+=sl('sw','Thickness',1,20,' pt')}
+ $('props').innerHTML=h;desk.style.cursor='';$('sheet').style.cursor=cropping?'crosshair':tab==='wm'?'move':tab==='edit'?(tool==='select'?'default':tool==='text'||tool==='replace'?'text':'crosshair'):'default'}
 $('props').oninput=e=>{const k=e.target.id.slice(2),v=e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?+e.target.value:e.target.value,i=chosen(),t=i?i.k:tool;if(D[t])D[t][k]=v;if(i){i[k]=v;if(i.k==='text')fitText(i)}const out=e.target.parentNode.querySelector('output');if(out)out.textContent=v+(k==='op'?'%':' pt');if(editing)placeEd();paint()};
 $('props').onchange=()=>{if(!editing)commit()};
 /* x and y are where it shows on screen; it is stored so that it stays upright and turns with the page later */
@@ -335,15 +423,15 @@ $('i-del').onclick=del;$('i-dup').onclick=()=>{const i=chosen();if(!i)return;con
 
 /* text already in the page, joined into lines */
 const lineCache={};
-async function lines(p){const key=p.src+p.idx;if(lineCache[key])return lineCache[key];
- const pg=await files[p.src].js.getPage(p.idx+1),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent(),o=[];
+async function lines(p){const key=p.src+p.idx+p.view;if(lineCache[key])return lineCache[key];
+ const pg=await files[p.src].js.getPage(p.idx+1),vp=port(pg,p,1,p.R),tc=await pg.getTextContent(),o=[];
  for(const t of tc.items){if(!t.str||!t.str.trim())continue;const m=pdfjsLib.Util.transform(vp.transform,t.transform),h=Math.hypot(m[2],m[3]);if(Math.abs(m[1])>.01*Math.abs(m[0])||m[0]<=0)continue;
   const fam=tc.styles[t.fontName]?.fontFamily||'',l=o[o.length-1],gap=l&&m[4]-(l.x+l.w);
   if(l&&Math.abs(l.b-m[5])<h*.2&&gap>-h*.3&&gap<h*.9&&Math.abs(l.s-h)<1){l.str+=(gap>h*.12&&!/\s$/.test(l.str)?' ':'')+t.str;l.w=m[4]+t.width-l.x}
   else o.push({str:t.str,x:m[4],b:m[5],w:t.width,s:h,font:/mono/.test(fam)?'mono':/sans/.test(fam)?'sans':/serif/.test(fam)?'serif':'sans'})}
  for(const l of o){l.y=l.b-l.s*.86;l.h=l.s*1.12}return lineCache[key]=o}
 /* paper and ink colours of a line, read from the picture on screen */
-function inks(l,p){const c=$('sheet').querySelector('canvas'),k=c.width/p.w;try{const d=c.getContext('2d').getImageData(Math.max(0,(l.x-1)*k),Math.max(0,l.y*k),Math.max(1,(l.w+2)*k),Math.max(1,l.h*k)).data,hex=n=>'#'+[d[n],d[n+1],d[n+2]].map(v=>v.toString(16).padStart(2,'0')).join('');let far=0,best=0;for(let n=0;n<d.length;n+=4){const v=Math.abs(d[n]-d[0])+Math.abs(d[n+1]-d[1])+Math.abs(d[n+2]-d[2]);if(v>far){far=v;best=n}}return[hex(0),far>60?hex(best):'#141414']}catch{return['#ffffff','#141414']}}
+function inks(l,p,c=$('sheet').querySelector('canvas')){const k=c.width/p.w;try{const d=c.getContext('2d').getImageData(Math.max(0,(l.x-1)*k),Math.max(0,l.y*k),Math.max(1,(l.w+2)*k),Math.max(1,l.h*k)).data,hex=n=>'#'+[d[n],d[n+1],d[n+2]].map(v=>v.toString(16).padStart(2,'0')).join('');let far=0,best=0;for(let n=0;n<d.length;n+=4){const v=Math.abs(d[n]-d[0])+Math.abs(d[n+1]-d[1])+Math.abs(d[n+2]-d[2]);if(v>far){far=v;best=n}}return[hex(0),far>60?hex(best):'#141414']}catch{return['#ffffff','#141414']}}
 
 /* typing on the page */
 function placeEd(){const t=$('ed'),i=page().items.find(i=>i.id===editing);if(!t||!i)return;const k=scale(),[x,y]=toFin(page(),i.x,i.y);t.style.cssText=`left:${x*k}px;top:${y*k}px;transform:rotate(${i.r+page().rot}deg);font:${cssFont(i.font,i.bold,i.size*k)};line-height:1.2;color:${i.color};width:${(i.w+i.size)*k}px;height:${i.h*k+2}px`}
@@ -352,6 +440,31 @@ function startEdit(i){sel=editing=i.id;const t=document.createElement('textarea'
  t.onpointerdown=e=>e.stopPropagation();t.onblur=e=>{if(!$('panel').contains(e.relatedTarget))endEdit()};props();paint();t.focus();t.select()}
 function endEdit(){if(!editing)return;const id=editing,p=S.pages.find(p=>p.items.some(i=>i.id===id));editing=null;$('ed')?.remove();if(p){const i=p.items.find(i=>i.id===id);if(!i.text.trim()){p.items=p.items.filter(j=>j!==i);sel=null}}if(tool==='text'||tool==='replace')tool='select';commit();props();paint()}
 
+/* tail, point, and the two barbs, as one pen stroke */
+const head=(a,b,sw)=>{const t=Math.atan2(b[1]-a[1],b[0]-a[0]),n=Math.min(10+sw*2.5,Math.hypot(b[0]-a[0],b[1]-a[1])*.6),w=d=>[b[0]-n*Math.cos(t+d),b[1]-n*Math.sin(t+d)];return[a,b,w(.5),b,w(-.5)]};
+
+/* crop */
+let cropping=false;const setCrop=v=>{cropping=v;$('g-crop').setAttribute('aria-pressed',v);props();if(v)say('Drag a box around the part to keep.')};
+$('g-crop').onclick=()=>setCrop(!cropping);
+function cropTo(p,l,t,r,b){/* fractions of the page as shown */const f=fin(p),c=[toBase(p,l*f.w,t*f.h),toBase(p,r*f.w,b*f.h)],x=Math.min(c[0][0],c[1][0]),y=Math.min(c[0][1],c[1][1]),X=Math.max(c[0][0],c[1][0]),Y=Math.max(c[0][1],c[1][1]);
+ const u=[[x,y],[X,Y]].map(q=>toUser(p,...q));p.view=[Math.min(u[0][0],u[1][0]),Math.min(u[0][1],u[1][1]),Math.max(u[0][0],u[1][0]),Math.max(u[0][1],u[1][1])];p.w=X-x;p.h=Y-y;p.items.forEach(i=>{i.x-=x;i.y-=y})}
+function crop(a){const f=fin(page()),e=a.pts[a.pts.length-1],n=(v,m)=>Math.max(0,Math.min(1,v/m)),q=[n(Math.min(a.x,e[0]),f.w),n(Math.min(a.y,e[1]),f.h),n(Math.max(a.x,e[0]),f.w),n(Math.max(a.y,e[1]),f.h)];if((q[2]-q[0])*f.w<20||(q[3]-q[1])*f.h<20)return paint();
+ for(const p of $('g-cropall').checked?S.pages:[page()])cropTo(p,...q);setCrop(false);say('');changed()}
+
+/* find across the document */
+const PAT={email:/[\w.+-]+@[\w-]+(\.[\w-]+)+/g,phone:/\+?\(?\d[\d\s().-]{7,16}\d/g,num:/\d(?:[ -]?\d){9,}/g};let pat='';
+const query=()=>pat?PAT[pat]:$('f-q').value.trim()?new RegExp($('f-q').value.trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'):null;
+async function find(){const re=query(),o=[];if(re)for(const p of S.pages)for(const l of await lines(p)){const all=tw(l.str,l.font,false,1);for(const m of l.str.matchAll(re)){const a=tw(l.str.slice(0,m.index),l.font,false,1)/all,b=tw(l.str.slice(0,m.index+m[0].length),l.font,false,1)/all;o.push({p,l,x:l.x+l.w*a,w:l.w*(b-a)})}}return o}
+async function count(){const q=query();if(!q){$('f-n').textContent='';return}const m=await find(),n=new Set(m.map(o=>o.p.id)).size;$('f-n').textContent=m.length?`${m.length} found on ${n} page${n>1?'s':''}`:'Nothing found. Scanned pages have no text to search.'}
+$('f-q').oninput=()=>{pat='';for(const b of $('f-pre').children)b.setAttribute('aria-pressed',false);count()};
+$('f-pre').onclick=e=>{const k=e.target.dataset.p;if(!k)return;pat=pat===k?'':k;$('f-q').value='';for(const b of $('f-pre').children)b.setAttribute('aria-pressed',b.dataset.p===pat);count()};
+const sweep=fn=>busy('Working through the pages…',async()=>{const m=await find();if(!m.length)throw Error(query()?'Nothing found.':'Type something to find first.');sel=null;await fn(m);commit();props();paint()});
+const box=(o,pad)=>({id:uid(),x:o.x-pad,y:o.l.y,w:o.w+pad*2,h:o.l.h,r:0});
+$('f-hl').onclick=()=>sweep(m=>{m.forEach(o=>o.p.items.push({...box(o,1),k:'hl',...D.hl}));say(`Highlighted ${m.length}.`)});
+$('f-red').onclick=()=>sweep(m=>{m.forEach(o=>o.p.items.push({...box(o,o.l.s*.18),k:'cover',color:'#000000'}));$('flat').checked=true;lockUi();say(`Blacked out ${m.length}. Lock text is on so the words are really gone. Check each page before you share it.`)});
+$('f-rep').onclick=()=>sweep(async m=>{const to=$('f-to').value,re=query(),done=new Set;let pic,last;for(const{p,l}of m){if(done.has(l))continue;done.add(l);if(last!==p){pic=await picture({...p,rot:0},1.5);last=p}const[paper,ink]=inks(l,p,pic),bold=Math.abs(tw(l.str,l.font,true,l.s)-l.w)<Math.abs(tw(l.str,l.font,false,l.s)-l.w);
+  p.items.push({id:uid(),k:'cover',x:l.x-1,y:l.y,w:l.w+2,h:l.h,r:0,color:paper});const i={id:uid(),k:'text',text:l.str.replace(re,()=>to),font:l.font,size:Math.round(l.s*10)/10,color:ink,bold,x:l.x,y:l.b-FONT[l.font].base*l.s,r:0};fitText(i);p.items.push(i)}say(`Replaced ${m.length}. The old wording is only fully gone with Lock text on.`)});
+
 /* pointer on the page */
 let act=null;
 const pt=e=>{const r=$('sheet').getBoundingClientRect(),f=fin(page());return[(e.clientX-r.left)*f.w/r.width,(e.clientY-r.top)*f.h/r.height]};
@@ -359,6 +472,7 @@ $('sheet').onpointerdown=async e=>{
  if(e.button||e.target.id==='ed')return;const[x,y]=pt(e),p=page(),[bx,by]=toBase(p,x,y);
  if(editing){endEdit();return}
  const grab=o=>{act=o;try{$('sheet').setPointerCapture(e.pointerId)}catch{}};
+ if(cropping){grab({t:'crop',x,y,pts:[[x,y]]});return}
  if(tab==='wm'){if(S.wm.on)grab({t:'wm',dx:S.wm.x-x/fin(p).w,dy:S.wm.y-y/fin(p).h});return}
  if(tab!=='edit')return;
  if(tool==='select'){const i=chosen();if(i){const[a,b]=local(i,bx,by),m=16/scale();if(Math.hypot(a-i.w,b-i.h)<m){grab({t:'size',i,o:{...i}});return}}
@@ -374,18 +488,19 @@ $('sheet').onpointermove=e=>{if(!act)return;const[x,y]=pt(e),p=page(),f=fin(p),[
  if(a.t==='wm'){let nx=Math.max(0,Math.min(1,x/f.w+a.dx)),ny=Math.max(0,Math.min(1,y/f.h+a.dy));if(Math.abs(nx-.5)<.012)nx=.5;if(Math.abs(ny-.5)<.012)ny=.5;S.wm.x=nx;S.wm.y=ny}
  else if(a.t==='move'){if(!a.moved&&Math.hypot(bx-a.bx,by-a.by)*scale()<4)return;a.moved=true;a.i.x=a.ox+bx-a.bx;a.i.y=a.oy+by-a.by}
  else if(a.t==='size'){const[u,v]=local(a.i,bx,by),o=a.o;if(o.k==='text'){a.i.size=Math.max(4,Math.min(300,Math.round(o.size*Math.max(u/o.w,v/o.h)*10)/10));fitText(a.i)}else if(o.k==='img'||o.k==='pen'){const s=Math.max(.05,u/o.w,v/o.h);a.i.w=o.w*s;a.i.h=o.h*s}else{a.i.w=Math.max(4,u);a.i.h=Math.max(4,v)}}
- else{a.pts.push([x,y]);const d=D[a.t];if(a.t==='pen')ghost=`<polyline points="${a.pts.join(' ')}" fill="none" stroke="${d.color}" stroke-width="${d.sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  else{const X=Math.min(x,a.x),Y=Math.min(y,a.y);ghost=`<rect x="${X}" y="${Y}" width="${Math.abs(x-a.x)}" height="${Math.abs(y-a.y)}" fill="${a.t==='rect'?'none':d.color}" fill-opacity=".5" stroke="${a.t==='cover'?'#888':d.color}" stroke-width="${d.sw||1}"/>`}}
+ else{a.pts.push([x,y]);const d=D[a.t]||{color:'#c8101e'};if(a.t==='pen'||a.t==='arrow')ghost=`<polyline points="${(a.t==='pen'?a.pts:head(a.pts[0],[x,y],d.sw)).join(' ')}" fill="none" stroke="${d.color}" stroke-width="${d.sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  else{const X=Math.min(x,a.x),Y=Math.min(y,a.y);ghost=`<rect x="${X}" y="${Y}" width="${Math.abs(x-a.x)}" height="${Math.abs(y-a.y)}" fill="${a.t==='rect'||a.t==='oval'||a.t==='crop'?'none':d.color||'#0a5bd3'}" fill-opacity=".5" stroke="${a.t==='cover'?'#888':d.color||'#0a5bd3'}" stroke-width="${d.sw||1}"/>`}}
  paint()};
 const up=async()=>{const a=act;if(!a)return;act=null;ghost='';const p=page();
  if(a.t==='move'&&!a.moved){if(a.again&&a.i.k==='text')startEdit(a.i);return}
  if(a.t==='wm'||a.t==='move'||a.t==='size'){commit();props();paint();return}
+ if(a.t==='crop')return crop(a);if(a.t==='arrow'){const e=a.pts[a.pts.length-1];if(Math.hypot(e[0]-a.x,e[1]-a.y)<6)return paint();a.pts=head(a.pts[0],e,D.arrow.sw)}
  const xs=a.pts.map(q=>q[0]),ys=a.pts.map(q=>q[1]),X=Math.min(...xs),Y=Math.min(...ys);let w=Math.max(...xs)-X,h=Math.max(...ys)-Y;const d=D[a.t];
- if(a.t==='pen'){w=Math.max(w,1);h=Math.max(h,1);addItem({k:'pen',...d,w,h,pts:a.pts.map(q=>[+((q[0]-X)/w).toFixed(4),+((q[1]-Y)/h).toFixed(4)])},X,Y)}
- else{const[ex,ey]=a.pts[a.pts.length-1],x0=Math.min(a.x,ex),y0=Math.min(a.y,ey);w=Math.abs(ex-a.x);h=Math.abs(ey-a.y);if(w<3||(h<3&&a.t!=='hl'))return paint();
-  let hit=[];if(a.t==='hl'&&!p.rot)hit=(await lines(p)).filter(l=>Math.min(y0+h,l.y+l.h)-Math.max(y0,l.y)>=Math.min(h,l.h)*.4&&l.x<x0+w&&l.x+l.w>x0);
-  if(hit.length)for(const l of hit){const s=Math.max(x0,l.x-1),e=Math.min(x0+w,l.x+l.w+1);addItem({k:'hl',...d,w:e-s,h:l.h},s,l.y)}else if(h>=3)addItem({k:a.t,...d,w,h},x0,y0)}
- if(a.t==='hl'||a.t==='pen')sel=null;else tool='select';commit();props();paint()};
+ if(a.t==='pen'||a.t==='arrow'){w=Math.max(w,1);h=Math.max(h,1);addItem({k:'pen',...d,w,h,pts:a.pts.map(q=>[+((q[0]-X)/w).toFixed(4),+((q[1]-Y)/h).toFixed(4)])},X,Y)}
+ else{const[ex,ey]=a.pts[a.pts.length-1],x0=Math.min(a.x,ex),y0=Math.min(a.y,ey);w=Math.abs(ex-a.x);h=Math.abs(ey-a.y);const snap=/^(hl|ul|st)$/.test(a.t);if(w<3||(h<3&&!snap))return paint();
+  let hit=[];if(snap&&!p.rot)hit=(await lines(p)).filter(l=>Math.min(y0+h,l.y+l.h)-Math.max(y0,l.y)>=Math.min(h,l.h)*.4&&l.x<x0+w&&l.x+l.w>x0);
+  if(hit.length)for(const l of hit){const s=Math.max(x0,l.x-1),e=Math.min(x0+w,l.x+l.w+1);addItem({k:a.t,...d,w:e-s,h:l.h},s,l.y)}else if(h>=3)addItem({k:a.t,...d,w,h},x0,y0)}
+ if(/^(hl|ul|st|pen)$/.test(a.t))sel=null;else tool='select';commit();props();paint()};
 $('sheet').onpointerup=up;$('sheet').onpointercancel=()=>{act=null;ghost='';paint()};
 
 /* ---------- locking options, remembered ---------- */
@@ -394,16 +509,17 @@ try{const l=JSON.parse(localStorage.getItem('pdfed-lock'));if(l){$('flat').check
 for(const i of['flat','f-dpi','f-grey'])$(i).onchange=lockUi;lockUi();
 
 /* ---------- tabs, zoom, keys ---------- */
-function setTab(t){endEdit();tab=t;for(const k of['wm','edit','pages']){$('p-'+k).hidden=k!==t;$('t-'+k).setAttribute('aria-selected',k===t)}props();paint()}
-for(const k of['wm','edit','pages'])$('t-'+k).onclick=()=>setTab(k);
+const TABS=['wm','edit','pages','info','anim','safe'];
+function setTab(t){endEdit();tab=t;if(cropping)setCrop(false);for(const k of TABS){$('p-'+k).hidden=k!==t;$('t-'+k).setAttribute('aria-selected',k===t)}props();paint()}
+for(const k of TABS)$('t-'+k).onclick=()=>setTab(k);
 const setZoom=z=>{endEdit();zoom=Math.max(.4,Math.min(5,z));stage()};
 $('zin').onclick=()=>setZoom(zoom*1.25);$('zout').onclick=()=>setZoom(zoom/1.25);$('zfit').onclick=()=>setZoom(1);
 $('prev').onclick=()=>pick(cur-1);$('next').onclick=()=>pick(cur+1);
 $('undo').onclick=()=>{endEdit();go(at-1)};$('redo').onclick=()=>go(at+1);
-addEventListener('keydown',e=>{const typing=/^(TEXTAREA|SELECT)$/.test(e.target.tagName)||(e.target.tagName==='INPUT'&&e.target.type==='text');if(typing)return;
+addEventListener('keydown',e=>{const typing=/^(TEXTAREA|SELECT)$/.test(e.target.tagName)||(e.target.tagName==='INPUT'&&/text|password|datetime/.test(e.target.type));if(typing||$('pw').open)return;
  if((e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key)){e.preventDefault();go(e.key.toLowerCase()==='y'||e.shiftKey?at+1:at-1);return}
  const i=tab==='edit'&&chosen(),n={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
- if(i&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();del()}else if(e.key==='Escape'){sel=null;props();paint()}
+ if(i&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();del()}else if(e.key==='Escape'){if(cropping)setCrop(false);sel=null;props();paint()}
  else if(i&&n&&e.target.type!=='range'){e.preventDefault();const s=e.shiftKey?10:1,[x,y]=spin(n[0]*s,n[1]*s,-page().rot);i.x+=x;i.y+=y;paint();commit()}
  else if(e.key==='PageDown')pick(cur+1);else if(e.key==='PageUp')pick(cur-1)});
 let rz;const ro=new ResizeObserver(()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.pages.length){stage();if(editing)placeEd()}},80)});ro.observe($('stage'));
@@ -411,12 +527,18 @@ let rz;const ro=new ResizeObserver(()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S
 /* ---------- writing the PDF ---------- */
 const col=h=>L.rgb(...[1,3,5].map(n=>parseInt(h.slice(n,n+2),16)/255));
 /* turns "as displayed, y up" into the page's own coordinates */
-function space(pg,p,rot){const[x0,y0,x1,y1]=p.view,w=x1-x0,h=y1-y0,m={0:[1,0,0,1,0,0],90:[0,1,-1,0,w,0],180:[-1,0,0,-1,w,h],270:[0,-1,1,0,0,h]}[rot];pg.pushOperators(L.pushGraphicsState(),L.concatTransformationMatrix(m[0],m[1],m[2],m[3],m[4]+x0,m[5]+y0))}
-async function build(){
- const used=[...new Set(S.pages.map(p=>p.src))],one=used.length===1&&S.pages.length===files[used[0]].n&&S.pages.every((p,n)=>p.idx===n);let doc,pgs=[];
+const mat=(p,rot)=>{const[x0,y0,x1,y1]=p.view,w=x1-x0,h=y1-y0,m={0:[1,0,0,1,0,0],90:[0,1,-1,0,w,0],180:[-1,0,0,-1,w,h],270:[0,-1,1,0,0,h]}[rot];return[m[0],m[1],m[2],m[3],m[4]+x0,m[5]+y0]};
+const toUser=(p,x,y)=>{const m=mat(p,p.R),Y=p.h-y;return[m[0]*x+m[2]*Y+m[4],m[1]*x+m[3]*Y+m[5]]};
+function space(pg,p,rot){pg.pushOperators(L.pushGraphicsState(),L.concatTransformationMatrix(...mat(p,rot)))}
+/* pages to write, with an extra page per edit when "reveal" is on */
+const plan=()=>S.pages.flatMap((p,n)=>{const e=p.items.filter(i=>i.k!=='cover'&&i.k!=='link');return S.anim.build&&e.length?[...e.map((_,k)=>({p:{...p,items:p.items.filter(i=>!e.includes(i)||e.indexOf(i)<k)},no:n+1})),{p,no:n+1}]:[{p,no:n+1}]});
+function links(doc,pg,p,conv){for(const i of p.items)if(i.k==='link'&&i.url.trim()){let u=i.url.trim();if(!/^(https?:|mailto:|tel:)/i.test(u))u='https://'+u.replace(/^[a-z]+:\/*/i,'');const c=[[0,0],[i.w,i.h]].map(([a,b])=>{const[x,y]=spin(a,b,i.r);return conv(i.x+x,i.y+y)}),xs=c.map(v=>v[0]),ys=c.map(v=>v[1]);
+ pg.node.addAnnot(doc.context.register(doc.context.obj({Type:'Annot',Subtype:'Link',Rect:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],Border:[0,0,0],A:{Type:'Action',S:'URI',URI:L.PDFString.of(u)}})))}}
+async function build(list){
+ const P0=list.map(o=>o.p),used=[...new Set(P0.map(p=>p.src))],one=!S.meta.strip&&used.length===1&&P0.length===files[used[0]].n&&P0.every((p,n)=>p.idx===n);let doc,pgs=[];
  if(one){doc=await L.PDFDocument.load(files[used[0]].bytes);pgs=doc.getPages()}
  else{doc=await L.PDFDocument.create();
-  for(const s of used){const src=await L.PDFDocument.load(files[s].bytes);let left=S.pages.map((p,n)=>({p,n})).filter(o=>o.p.src===s);
+  for(const s of used){const src=await L.PDFDocument.load(files[s].bytes);let left=P0.map((p,n)=>({p,n})).filter(o=>o.p.src===s);
    while(left.length){const got=new Set,now=[],later=[];for(const o of left)(got.has(o.p.idx)?later:(got.add(o.p.idx),now)).push(o);const c=await doc.copyPages(src,now.map(o=>o.p.idx));now.forEach((o,j)=>pgs[o.n]=c[j]);left=later}}
   pgs.forEach(p=>doc.addPage(p))}
  const fc={},ic={},font=async(f,b)=>fc[f+!!b]??=await doc.embedFont(L.StandardFonts[FONT[f][b?'b':'n']]),img=async id=>ic[id]??=await doc.embedPng(images[id].url);
@@ -424,31 +546,113 @@ async function build(){
   if(plain(s,f,b))return pg.drawText(s,{x,y,size,font:await font(f,b),color:col(color),opacity,rotate:L.degrees(deg)});
   const key='t'+[s,f,b,color].join('|'),q=120,w=Math.ceil(tw(s,f,b,q))+4;if(!ic[key]){const c=document.createElement('canvas');c.width=w;c.height=q*1.4;const t=c.getContext('2d');t.font=cssFont(f,b,q);t.fillStyle=color;t.fillText(s,0,q);ic[key]=await doc.embedPng(c.toDataURL())}
   const[ox,oy]=spin(0,-.4*size,deg);pg.drawImage(ic[key],{x:x+ox,y:y+oy,width:w*size/q,height:1.4*size,opacity,rotate:L.degrees(deg)})}
- for(let n=0;n<S.pages.length;n++){const p=S.pages[n],pg=pgs[n];pg.setRotation(L.degrees(mod(p.R+p.rot)));
+ for(let n=0;n<list.length;n++){const{p,no}=list[n],pg=pgs[n];const V=p.view;if([V[2]-V[0],V[3]-V[1]].some((v,k)=>Math.abs(v-[pg.getCropBox().width,pg.getCropBox().height][k])>.5))pg.setCropBox(V[0],V[1],V[2]-V[0],V[3]-V[1]);links(doc,pg,p,(x,y)=>toUser(p,x,y));pg.setRotation(L.degrees(mod(p.R+p.rot)));
   if(p.items.length){space(pg,p,p.R);
    for(const i of [...p.items.filter(i=>i.k==='hl'),...p.items.filter(i=>i.k!=='hl')]){const P=(a,b)=>{const[u,v]=spin(a,b,i.r);return{x:i.x+u,y:p.h-i.y-v}},rotate=L.degrees(-i.r),box={...P(0,i.h),width:i.w,height:i.h,rotate};
     if(i.k==='text'){const t=i.text.split('\n');for(let k=0;k<t.length;k++){const o=P(0,(FONT[i.font].base+k*1.2)*i.size);await words(pg,t[k],o.x,o.y,i.size,i.font,i.bold,i.color,1,-i.r)}}
     else if(i.k==='hl')pg.drawRectangle({...box,color:col(i.color),opacity:i.op/100,blendMode:L.BlendMode.Multiply});
     else if(i.k==='cover')pg.drawRectangle({...box,color:col(i.color)});
     else if(i.k==='rect')pg.drawRectangle({...box,borderColor:col(i.color),borderWidth:i.sw});
+    else if(i.k==='oval'){const c=P(i.w/2,i.h/2);pg.drawEllipse({...c,xScale:i.w/2,yScale:i.h/2,rotate,borderColor:col(i.color),borderWidth:i.sw})}
+    else if(i.k==='ul'||i.k==='st')pg.drawRectangle({...P(0,lineY(i)+i.sw),width:i.w,height:i.sw,rotate,color:col(i.color)});
     else if(i.k==='pen')pg.drawSvgPath(penPath(i).replace('l0.01 0','l 0.01 0'),{...P(0,0),rotate,borderColor:col(i.color),borderWidth:i.sw,borderLineCap:L.LineCapStyle.Round});
     else if(i.k==='img')pg.drawImage(await img(i.img),box)}
    pg.pushOperators(L.popGraphicsState())}
-  const s=stamps(p,n+1),w=S.wm;if(s){space(pg,p,mod(p.R+p.rot));const H=fin(p).h;
+  const s=stamps(p,no),w=S.wm;if(s){space(pg,p,mod(p.R+p.rot));const H=fin(p).h;
    for(const[x,y]of s.at){const[dx,dy]=spin(-s.W/2,w.kind==='text'?-.36*s.fs:-s.H/2,s.a),X=x+dx,Y=H-y+dy;
-    if(w.kind==='text')await words(pg,w.text,X,Y,s.fs,w.font,true,w.color,w.op/100,s.a);else pg.drawImage(await img(w.img),{x:X,y:Y,width:s.W,height:s.H,opacity:w.op/100,rotate:L.degrees(s.a)})}
-   pg.pushOperators(L.popGraphicsState())}}
+    if(w.kind==='text')await words(pg,s.text,X,Y,s.fs,w.font,true,w.color,w.op/100,s.a);else pg.drawImage(await img(w.img),{x:X,y:Y,width:s.W,height:s.H,opacity:w.op/100,rotate:L.degrees(s.a)})}
+   pg.pushOperators(L.popGraphicsState())}
+  const ft=footer(p,no);if(ft){space(pg,p,mod(p.R+p.rot));await words(pg,ft.t,ft.x,fin(p).h-ft.y,S.foot.size,'sans',false,S.foot.color,1,0);pg.pushOperators(L.popGraphicsState())}}
+ return doc}
+/* every finished page as a canvas, one at a time */
+async function raster(doc,scaleOf,each,label){const js=await pdfjsLib.getDocument({data:await doc.save(),isEvalSupported:false}).promise;
+ for(let n=1;n<=js.numPages;n++){say(`${label} page ${n} of ${js.numPages}…`,true);const pg=await js.getPage(n),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(scaleOf(v),6000/Math.max(v.width,v.height))}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const x=c.getContext('2d',{willReadFrequently:true});await pg.render({canvasContext:x,viewport:vp}).promise;
+  if($('flat').checked&&$('f-grey').checked){const m=x.getImageData(0,0,c.width,c.height),q=m.data;for(let i=0;i<q.length;i+=4)q[i]=q[i+1]=q[i+2]=q[i]*.3+q[i+1]*.59+q[i+2]*.11;x.putImageData(m,0,0)}
+  await each(c,v,n-1)}js.destroy()}
+const dpi=()=>+$('f-dpi').value/72, blobOf=(c,t)=>new Promise(ok=>c.toBlob(ok,t,.9));
+async function flatten(src,list){const doc=await L.PDFDocument.create();
+ await raster(src,dpi,async(c,v,n)=>{const im=await doc.embedJpg(new Uint8Array(await(await blobOf(c,'image/jpeg')).arrayBuffer())),pg=doc.addPage([v.width,v.height]);pg.drawImage(im,{x:0,y:0,width:v.width,height:v.height});c.width=0;const p=list[n].p;links(doc,pg,p,(x,y)=>{const[a,b]=toFin(p,x,y);return[a,v.height-b]})},'Locking');return doc}
+
+/* ---------- details written into the file ---------- */
+const two=n=>String(n).padStart(2,'0'), stamp=d=>`${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+const zone=d=>{const o=-d.getTimezoneOffset();return(o<0?'-':'+')+two(Math.floor(Math.abs(o)/60))+':'+two(Math.abs(o)%60)};
+const secs=t=>t.length===16?t+':00':t, pdfDate=(t,z)=>`D:${secs(t).replace(/\D/g,'')}${z.replace(':',"'")}'`;
+const fields=t=>t.split('\n').map(l=>l.match(/^\s*([^:]+?)\s*:\s*(.+?)\s*$/)).filter(Boolean).map(m=>[m[1],m[2]]);
+function writeMeta(doc){
+ const m=S.meta,c=doc.context,info=doc.getInfoDict(),N=L.PDFName.of;for(const k of[...info.keys()])info.delete(k);doc.catalog.delete(N('Metadata'));
+ if(m.strip){if(!who)return}
+ const now=new Date,mod=m.now?stamp(now):m.modified,mz=m.now?zone(now):m.mtz,put=(k,v)=>v&&info.set(N(k),L.PDFHexString.fromText(v)),keep=m.strip?{}:m;
+ const own=[...(keep.place?[['Location',m.place]]:[]),...(keep.lat&&keep.lon?[['GPS',m.lat+', '+m.lon]]:[]),...fields(keep.custom||''),...(who?[['Issued to',who]]:[])];
+ put('Title',keep.title);put('Author',keep.author);put('Subject',keep.subject);put('Keywords',keep.keywords);put('Creator',keep.creator);put('Producer',keep.producer);
+ if(keep.created)info.set(N('CreationDate'),L.PDFString.of(pdfDate(m.created,m.ctz)));if(!m.strip&&mod)info.set(N('ModDate'),L.PDFString.of(pdfDate(mod,mz)));for(const[k,v]of own)put(k,v);
+ if(m.strip)return;
+ const x=(t,v)=>v?`<${t}>${esc(v)}</${t}>`:'',gps=(v,p,n)=>{const a=Math.abs(+v),d=Math.floor(a);return`${d},${((a-d)*60).toFixed(5)}${+v<0?n:p}`},ok=m.lat&&m.lon&&isFinite(m.lat)&&isFinite(m.lon);
+ const xml=`<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" xmlns:exif="http://ns.adobe.com/exif/1.0/" xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/" xmlns:pdfx="http://ns.adobe.com/pdfx/1.3/">`
+ +(m.title?`<dc:title><rdf:Alt><rdf:li xml:lang="x-default">${esc(m.title)}</rdf:li></rdf:Alt></dc:title>`:'')+(m.author?`<dc:creator><rdf:Seq><rdf:li>${esc(m.author)}</rdf:li></rdf:Seq></dc:creator>`:'')+(m.subject?`<dc:description><rdf:Alt><rdf:li xml:lang="x-default">${esc(m.subject)}</rdf:li></rdf:Alt></dc:description>`:'')
+ +x('pdf:Keywords',m.keywords)+x('pdf:Producer',m.producer)+x('xmp:CreatorTool',m.creator)+x('xmp:CreateDate',m.created&&secs(m.created)+m.ctz)+x('xmp:ModifyDate',mod&&secs(mod)+mz)+x('xmp:MetadataDate',mod&&secs(mod)+mz)+x('Iptc4xmpCore:Location',m.place)+(ok?x('exif:GPSLatitude',gps(m.lat,'N','S'))+x('exif:GPSLongitude',gps(m.lon,'E','W')):'')
+ +own.map(([k,v])=>x('pdfx:'+k.replace(/[^\w]/g,'').replace(/^(\d|$)/,'_$1'),v)).join('')+`</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+ doc.catalog.set(N('Metadata'),c.register(c.stream(new TextEncoder().encode(xml),{Type:'Metadata',Subtype:'XML'})));if(m.title)doc.catalog.set(N('ViewerPreferences'),c.obj({DisplayDocTitle:true}))}
+async function readMeta(id){const js=files[id].js,m=blankMeta(),here=zone(new Date);m.ctz=m.mtz=here;
+ try{const{info}=files[id].info||await js.getMetadata(),C=info.Custom||{},d=(v,t,z)=>{const q=String(v||'').match(/^D?:?(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(?:([+-])(\d\d)'?(\d\d)?|(Z))?/);if(!q)return;m[t]=`${q[1]}-${q[2]||'01'}-${q[3]||'01'}T${q[4]||'00'}:${q[5]||'00'}:${q[6]||'00'}`;const tz=q[7]?q[7]+q[8]+':'+(q[9]||'00'):q[10]?'+00:00':here;m[z]=tz==='-00:00'?'+00:00':tz};
+  for(const k of['Title','Author','Subject','Keywords','Creator','Producer'])if(info[k])m[k.toLowerCase()]=String(info[k]);d(info.CreationDate,'created','ctz');d(info.ModDate,'modified','mtz');
+  const rest=[];for(const k in C){if(k==='Location')m.place=String(C[k]);else if(k==='GPS')[m.lat,m.lon]=String(C[k]).split(',').map(v=>v.trim());else if(typeof C[k]==='string')rest.push(k+': '+C[k])}m.custom=rest.join('\n')}catch(e){console.warn(e)}return m}
+async function scan(){const ul=$('m-found'),o=[];for(const id of new Set(S.pages.map(p=>p.src))){const f=files[id];if(!f.found){const r=[],js=f.js;try{const a=await js.getAttachments(),j=await js.getJSActions(),t=await js.getOutline(),ff=await js.getFieldObjects();if(a)r.push(`${Object.keys(a).length} attached file(s): ${Object.keys(a).join(', ')}`);if(j)r.push('Scripts that run in Acrobat');if(t)r.push('Bookmarks');if(ff)r.push(`${Object.keys(ff).length} form field(s)`);
+   let l=0,c=0;for(let n=1;n<=Math.min(js.numPages,200);n++)for(const x of await(await js.getPage(n)).getAnnotations())x.subtype==='Link'?l++:x.subtype!=='Widget'&&c++;if(l)r.push(`${l} link(s)`);if(c)r.push(`${c} comment(s) or mark(s)`);const i=(f.info||await js.getMetadata()).info;const k=['Author','Creator','Producer','CreationDate'].filter(k=>i[k]);if(k.length)r.push('Details naming the '+k.map(k=>({Author:'author',Creator:'app used',Producer:'PDF software',CreationDate:'creation date'})[k]).join(', '))}catch(e){console.warn(e)}f.found=r}o.push(...f.found)}
+ ul.replaceChildren(...(o.length?[...new Set(o)]:['Nothing found.']).map(t=>Object.assign(document.createElement('li'),{textContent:t})))}
+
+/* ---------- finishing: details, transitions, password ---------- */
+async function finish(doc){const a=S.anim,c=doc.context,N=L.PDFName.of;writeMeta(doc);
+ for(const pg of doc.getPages()){if(a.fx){const t={Type:'Trans',S:a.fx,D:a.dur};if(/Wipe|Push|Cover|Glitter/.test(a.fx))t.Di=0;if(/Split|Box/.test(a.fx))t.M='O';if(/Split|Blinds/.test(a.fx))t.Dm='H';pg.node.set(N('Trans'),c.obj(t))}if(a.auto)pg.node.set(N('Dur'),c.obj(a.auto))}
+ if(a.full)doc.catalog.set(N('PageMode'),N('FullScreen'));
+ const u=$('s-user').value,o=$('s-own').value,bc=$('s-copy').checked,bp=$('s-print').checked,be=$('s-edit').checked;
+ if(u||bc||bp||be)doc.encrypt({userPassword:u,ownerPassword:o||[...crypto.getRandomValues(new Uint8Array(16))].map(v=>v.toString(16)).join(''),permissions:{printing:bp?false:'highResolution',copying:!bc,contentAccessibility:true,modifying:!be,annotating:!be,fillingForms:!be,documentAssembly:!be}});
  return doc.save()}
-async function flatten(bytes){const js=await pdfjsLib.getDocument({data:bytes,isEvalSupported:false}).promise,doc=await L.PDFDocument.create();
- for(let n=1;n<=js.numPages;n++){say(`Locking page ${n} of ${js.numPages}…`,true);const pg=await js.getPage(n),v=pg.getViewport({scale:1}),k=Math.min(+$('f-dpi').value/72,6000/Math.max(v.width,v.height)),vp=pg.getViewport({scale:k}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const x=c.getContext('2d');await pg.render({canvasContext:x,viewport:vp}).promise;
-  if($('f-grey').checked){const m=x.getImageData(0,0,c.width,c.height),q=m.data;for(let i=0;i<q.length;i+=4)q[i]=q[i+1]=q[i+2]=q[i]*.3+q[i+1]*.59+q[i+2]*.11;x.putImageData(m,0,0)}
-  const im=await doc.embedJpg(c.toDataURL('image/jpeg',.9));doc.addPage([v.width,v.height]).drawImage(im,{x:0,y:0,width:v.width,height:v.height});c.width=0}
- return doc.save()}
-$('save').onclick=async()=>{endEdit();if(range(S.wm.range,S.pages.length)===false){setTab('wm');return say('Fix the watermark page numbers first.')}
- $('save').disabled=true;await busy('Building your PDF…',async()=>{let b=await build();if($('flat').checked)b=await flatten(b);const filename=($('out').value.trim().replace(/[\\/:*?"<>|]/g,'-').replace(/\.pdf$/i,'')||'edited')+'.pdf',data=new Blob([b],{type:'application/pdf'});
-  if(window.claude?.use){const d=await claude.use('downloads');if(!d)throw Error('Downloads are not available in this view. Open the page on claude.ai while signed in.');try{await d.save({filename,data})}catch(e){console.error(e);throw Error('The file was not saved. '+(e?.message||'Try again.'))}}
-  else{const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(data),download:filename});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
-  say(`${filename} is ready, ${S.pages.length} page${S.pages.length>1?'s':''}.`)});$('save').disabled=false};
+async function onePdf(){const list=plan();let d=await build(list);if($('flat').checked)d=await flatten(d,list);return finish(d)}
+
+/* ---------- saving ---------- */
+async function give(filename,data){
+ if(window.claude?.use){const d=await claude.use('downloads');if(!d)throw Error('Downloads are not available in this view. Open the page on claude.ai while signed in.');try{await d.save({filename,data})}catch(e){console.error(e);throw Error(e?.code==='declined'?'Not saved.':'The file was not saved. '+(e?.message||'Try again.'))}}
+ else{const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(data),download:filename});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}}
+const clean=t=>t.trim().replace(/[\\/:*?"<>|]/g,'-'), base=()=>clean($('out').value).replace(/\.(pdf|png|jpg|txt)$/i,'')||'edited';
+const ready=()=>{endEdit();if(range(S.wm.range,S.pages.length)===false){setTab('wm');say('Fix the watermark page numbers first.');return false}return true};
+$('save').onclick=async()=>{if(!ready())return;$('save').disabled=true;
+ await busy('Building your file…',async()=>{const f=$('fmt').value,n=base();let name=n+'.'+f,data;
+  if(f==='pdf')data=new Blob([await onePdf()],{type:'application/pdf'});
+  else if(f==='txt'){const o=[];for(const p of S.pages)o.push((await lines(p)).map(l=>l.str).join('\n'));if(!o.join('').trim())throw Error('There is no text to save. These pages look like scans.');data=new Blob([o.join('\n\n')],{type:'text/plain'})}
+  else{const t=f==='png'?'image/png':'image/jpeg',b=[];await raster(await build(plan()),dpi,async c=>{b.push(await blobOf(c,t));c.width=0},'Drawing');if(b.length===1)data=b[0];else{const z=new JSZip;b.forEach((v,k)=>z.file(`${n}-${two(k+1)}.${f}`,v));data=await z.generateAsync({type:'blob'});name=n+'.zip'}}
+  await give(name,data);const hid=f==='pdf'&&!$('flat').checked&&S.pages.some(p=>p.items.some(i=>i.k==='cover'));say(`${name} is ready.`+(hid?' Covered text is still inside it. Turn on Lock text to remove it.':''))});$('save').disabled=false};
+$('s-batch').onclick=async()=>{const l=[...new Set($('s-names').value.split('\n').map(v=>v.trim()).filter(Boolean))];if(!l.length)return say('Type at least one name.');if(l.length>100)return say('Make 100 copies or fewer at a time.');if(!S.wm.on||S.wm.kind!=='text')return say('Turn on a text watermark first, so the name has somewhere to go.');if(!ready())return;$('s-batch').disabled=true;
+ await busy('Making copies…',async()=>{const z=new JSZip,used=new Set;try{for(const n of l){who=n;let f=clean(n);while(used.has(f.toLowerCase()))f+='-2';used.add(f.toLowerCase());z.file(`${base()} - ${f}.pdf`,await onePdf())}}finally{who=''}await give(base()+'-copies.zip',await z.generateAsync({type:'blob'}));say(`${l.length} personal cop${l.length>1?'ies':'y'} ready.`)});$('s-batch').disabled=false;paint()};
+$('fmt').onchange=()=>{$('flat').closest('label').hidden=$('fmt').value!=='pdf'};
+
+/* ---------- animation, for the preview and the video ---------- */
+let stop=null;$('film-x').onclick=()=>stop?.();
+async function film(record){
+ if(!ready())return;const list=plan();if(list.length>40)return say('Video works for up to 40 pages. Split the file first.');
+ let mime='';if(record){mime=['video/mp4;codecs=avc1.42E028','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder?.isTypeSupported(t));if(!mime)return say('This browser cannot record video. Try Chrome or Edge.')}
+ await busy('Preparing the pages…',async()=>{const a=S.anim,move=a.wm!=='still'&&S.wm.on,keep=S.wm.on;let doc;try{if(move)S.wm.on=false;doc=await build(list)}finally{S.wm.on=keep}
+  const f0=fin(list[0].p),K=Math.min(1080/f0.h,1920/f0.w),cv=$('film').querySelector('canvas'),W=cv.width=Math.round(f0.w*K/2)*2,H=cv.height=Math.round(f0.h*K/2)*2,x=cv.getContext('2d'),pics=[];
+  await raster(doc,v=>Math.min(W/v.width,H/v.height),c=>{pics.push(c)},'Drawing');say('');
+  const wait=a.auto||3,len=a.fx?Math.min(a.dur,wait*.8):0,T=wait*list.length;
+  const wm=[];if(move)for(const{p,no}of list)wm.push(stamps(p,no));
+  const page=(n,t,dx=0)=>{const c=pics[n],ox=(W-c.width)/2,oy=(H-c.height)/2;x.save();x.translate(dx,0);x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(c,ox,oy);const s=wm[n];
+   if(s){const w=S.wm,k=c.width/fin(list[n].p).w,ph=t*Math.PI*2/6;for(const[u,v]of s.at){x.save();x.globalAlpha*=w.op/100*(a.wm==='pulse'?.55+.45*Math.cos(ph):1);x.translate(ox+u*k+(a.wm==='drift'?Math.sin(ph)*W*.12:0),oy+v*k);x.rotate(-(s.a+(a.wm==='spin'?t*12:0))*Math.PI/180);if(w.kind==='text'){x.font=cssFont(w.font,true,s.fs*k);x.fillStyle=w.color;x.textAlign='center';x.fillText(s.text,0,.36*s.fs*k)}else{const im=x.wmPic;if(im)x.drawImage(im,-s.W*k/2,-s.H*k/2,s.W*k,s.H*k)}x.restore()}}x.restore()};
+  if(move&&S.wm.kind==='img'){const im=new Image;im.src=images[S.wm.img].url;await im.decode();x.wmPic=im}
+  const draw=t=>{const n=Math.min(list.length-1,Math.floor(t/wait)),u=n&&len?Math.min(1,(t-n*wait)/len):1;if(u>=1)return page(n,t);const e=u*u*(3-2*u);
+   if(a.fx==='Push'){page(n-1,t,-W*e);page(n,t,W*(1-e));return}page(n-1,t);if(a.fx==='Cover'){page(n,t,W*(1-e));return}x.save();
+   if(/Fade|Dissolve|Glitter/.test(a.fx))x.globalAlpha=e;else{x.beginPath();if(a.fx==='Wipe')x.rect(0,0,W*e,H);else if(a.fx==='Split')x.rect(0,H/2*(1-e),W,H*e);else if(a.fx==='Box')x.rect(W/2*(1-e),H/2*(1-e),W*e,H*e);else for(let k=0;k<8;k++)x.rect(0,H*k/8,W,H/8*e);x.clip()}page(n,t);x.restore()};
+  $('film').hidden=false;$('film-x').textContent=record?'Cancel':'Stop';const parts=[];let rec,cancel=false;draw(0);
+  if(record){rec=new MediaRecorder(cv.captureStream(30),{mimeType:mime,videoBitsPerSecond:8e6});rec.ondataavailable=e=>e.data.size&&parts.push(e.data);rec.start(500)}
+  const t0=performance.now();await new Promise(ok=>{const id=setInterval(()=>{const t=(performance.now()-t0)/1000;if(record)say(`Recording ${Math.floor(t)} of ${Math.ceil(T)} seconds. Keep this tab open.`,true);if(t>=T){draw(T-.001);if(record||!a.auto){clearInterval(id);ok()}else{clearInterval(id);ok()}}else draw(t)},1000/30);stop=()=>{cancel=true;clearInterval(id);ok()}});stop=null;
+  if(rec){await new Promise(ok=>{rec.onstop=ok;rec.stop()});$('film').hidden=true;if(cancel)return say('Video cancelled.');const ext=/mp4/.test(mime)?'mp4':'webm';await give(`${base()}.${ext}`,new Blob(parts,{type:mime.split(';')[0]}));say(`${base()}.${ext} is ready.`)}else $('film').hidden=true})}
+$('a-play').onclick=()=>film(false);$('a-rec').onclick=()=>film(true);
+
+/* ---------- forms for details, footers and animation ---------- */
+const BIND=[['meta','m',['title','author','subject','keywords','creator','producer','created','ctz','modified','mtz','now','place','lat','lon','custom','strip']],['foot','h',['on','text','pos','size','color','skip']],['anim','a',['fx','dur','auto','full','build','wm']]];
+function forms(){for(const[o,x,ks]of BIND)for(const k of ks){const e=$(x+'-'+k),v=S[o][k];if(e.type==='checkbox')e.checked=v;else if(e.value!==String(v)){if(e.tagName==='SELECT'&&![...e.options].some(q=>q.value===String(v)))e.add(new Option(v,v));e.value=v}}
+ $('m-modbox').hidden=S.meta.now;$('o-hs').textContent=S.foot.size+' pt';$('o-dur').textContent=S.anim.dur+' s';$('o-auto').textContent=S.anim.auto?S.anim.auto+' s':'a click';if(tab==='info')scan()}
+for(const[o,x,ks]of BIND)for(const k of ks){const e=$(x+'-'+k);e.oninput=()=>{S[o][k]=e.type==='checkbox'?e.checked:e.type==='range'?+e.value:e.value;if(o==='foot'&&k!=='on'&&k!=='skip')S.foot.on=true;if(k==='now'&&!S.meta.now&&!S.meta.modified)S.meta.modified=stamp(new Date);const t=tab;tab='';forms();tab=t;paint()};e.onchange=()=>commit()}
+$('t-info').addEventListener('click',scan);$('s-names').oninput=()=>paint();
 
 /* ---------- start with a sample document ---------- */
 async function demo(){
@@ -457,10 +661,10 @@ async function demo(){
   const p=P('Rooftop garden proposal','Sample document: open your own PDF to replace it',['The east roof is 420 square metres and gets sun for most of the day.','It has stood empty since the building opened. This proposal turns it into','a shared garden with raised beds, seating and a small tool shed.','','Planting would start in March so the first beds are ready by summer.','Volunteers look after the beds. The building team looks after the water.']);
   p.drawText('Where the space goes',{x:56,y:490,size:17,font:b,color:k});
   [['Raised beds',210],['Seating',105],['Paths',75],['Tool shed',30]].forEach(([n,v],i)=>{const y=446-i*44;p.drawText(n,{x:56,y:y+7,size:12.5,font:r,color:k});p.drawRectangle({x:150,y,width:v*1.5,height:24,color:i?L.rgb(.72,.72,.72):L.rgb(.2,.2,.2)});p.drawText(v+' sq m',{x:160+v*1.5,y:y+7,size:12.5,font:r,color:k})});
-  P('What we need to start','Page two of the sample',['1. Approval from the building team to use the east roof.','2. A load check by a structural engineer before any soil goes up.','3. One outdoor tap, connected to the existing riser.','4. Twelve volunteers for the first season.']);
+  P('What we need to start','Page two of the sample, contact garden@example.com',['1. Approval from the building team to use the east roof.','2. A load check by a structural engineer before any soil goes up.','3. One outdoor tap, connected to the existing riser.','4. Twelve volunteers for the first season.']);
   P('Next steps','Page three of the sample',['Walk the roof together and mark out the beds.','Book the load check.','Open the volunteer list.'])})}
 (async()=>{const d=await L.PDFDocument.create();for(const f in FONT)for(const b of[false,true])met[f+b]=await d.embedFont(L.StandardFonts[FONT[f][b?'b':'n']]);
- S.pages=await demo();$('fname').textContent='Sample document';$('out').value='Sample-edited';commit();all()})().catch(e=>{console.error(e);say('The editor could not start. Reload the page.',true)});
+ S.pages=await demo();Object.assign(S.meta,{title:'Rooftop garden proposal',author:'Sample author',creator:'PDF editor',created:stamp(new Date)});$('fname').textContent='Sample document';$('out').value='Sample-edited';commit();all()})().catch(e=>{console.error(e);say('The editor could not start. Reload the page.',true)});
 }
 </script>
 </body>
